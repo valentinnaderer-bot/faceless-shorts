@@ -7,6 +7,7 @@ Script JSON:
 {
   "format": "short" | "long",   (short = 9:16 <60s, long = 16:9 for 10+ min; default short)
   "title": "...", "description": "...", "tags": ["space"],
+  "pronounce": {"written": "spoken respelling"} (optional, fixes mispronounced words),
   "scenes": [{"text": "Narration sentence.", "query": "black hole simulation", "query2": "optional fallback",
                "media": "image" | "video" (optional; default = Pexels video if key, else NASA photo with slow zoom;
                "video" also allows NASA video, which often has talking heads/captions -- check the result)}, ...]
@@ -39,7 +40,32 @@ def run(cmd):
         raise RuntimeError(f"{cmd[0]} failed: {r.stderr[-800:]}")
 
 
+KOKORO_MODEL = ROOT / "voices" / "kokoro-v1.0.onnx"
+KOKORO_VOICES = ROOT / "voices" / "voices-v1.0.bin"
+KOKORO_VOICE = os.environ.get("KOKORO_VOICE", "am_michael")
+KOKORO_SPEED = float(os.environ.get("KOKORO_SPEED", "1.0"))
+_kokoro = None
+PRONOUNCE = {}  # filled from the script JSON: {"written": "spoken"}
+
+
+def _spoken(text):
+    for k, v in PRONOUNCE.items():
+        text = re.sub(r"\b%s\b" % re.escape(k), v, text)
+    return text
+
+
 def tts(text, out):
+    """Narration. Kokoro (natural) when its model files exist, else Piper."""
+    global _kokoro
+    text = _spoken(text)
+    if KOKORO_MODEL.exists() and KOKORO_VOICES.exists() and not os.environ.get("USE_PIPER"):
+        import soundfile as sf
+        if _kokoro is None:
+            from kokoro_onnx import Kokoro
+            _kokoro = Kokoro(str(KOKORO_MODEL), str(KOKORO_VOICES))
+        samples, sr = _kokoro.create(text, voice=KOKORO_VOICE, speed=KOKORO_SPEED, lang="en-us")
+        sf.write(str(out), samples, sr)
+        return len(samples) / sr
     subprocess.run(["python3", "-m", "piper", "-m", str(VOICE), "-f", str(out), "--length-scale", str(LENGTH), "--", text],
                    check=True, capture_output=True)
     with wave.open(str(out)) as w:
@@ -341,6 +367,7 @@ def make_music(total, out):
 def main(script_path):
     global W, H, ORIENT, CAPTION, LENGTH
     spec = json.loads(Path(script_path).read_text())
+    PRONOUNCE.update(spec.get("pronounce", {}))
     long_form = spec.get("format", "short") == "long"
     if long_form:
         W, H, ORIENT, CAPTION, LENGTH = 1920, 1080, "landscape", (54, 2, 6), 1.15
@@ -407,7 +434,7 @@ def main(script_path):
     make_music(t, music)
     final = out_dir / f"{slug}.mp4"
     run(["ffmpeg", "-y", "-i", str(joined), "-i", str(music),
-         "-filter_complex", f"[0:v]ass={ass}[v];[1:a]volume=0.22[m];[0:a][m]amix=inputs=2:duration=first:normalize=0[a]",
+         "-filter_complex", f"[0:v]ass={ass}[v];[1:a]volume=0.22[m];[0:a][m]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-15:TP=-1.5:LRA=9[a]",
          "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
          "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(final)])
 
