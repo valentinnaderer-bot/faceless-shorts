@@ -48,6 +48,21 @@ _kokoro = None
 PRONOUNCE = {}  # filled from the script JSON: {"written": "spoken"}
 
 
+# Phrases the voice reads badly -> natural wording (applied to narration AND captions).
+REWRITES = {
+    r"\bMars years\b": "Martian years",
+    r"\bMars year\b": "Martian year",
+    r"\bMars days\b": "Martian days",
+    r"\bMars day\b": "Martian day",
+}
+
+
+def rewrite(text):
+    for pat, rep in REWRITES.items():
+        text = re.sub(pat, rep, text)
+    return text
+
+
 def _spoken(text):
     for k, v in PRONOUNCE.items():
         text = re.sub(r"\b%s\b" % re.escape(k), v, text)
@@ -368,6 +383,8 @@ def main(script_path):
     global W, H, ORIENT, CAPTION, LENGTH
     spec = json.loads(Path(script_path).read_text())
     PRONOUNCE.update(spec.get("pronounce", {}))
+    for sc in spec["scenes"]:
+        sc["text"] = rewrite(sc["text"])
     long_form = spec.get("format", "short") == "long"
     if long_form:
         W, H, ORIENT, CAPTION, LENGTH = 1920, 1080, "landscape", (54, 2, 6), 1.15
