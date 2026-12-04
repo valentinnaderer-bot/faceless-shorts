@@ -49,12 +49,7 @@ PRONOUNCE = {}  # filled from the script JSON: {"written": "spoken"}
 
 
 # Phrases the voice reads badly -> natural wording (applied to narration AND captions).
-REWRITES = {
-    r"\bMars years\b": "Martian years",
-    r"\bMars year\b": "Martian year",
-    r"\bMars days\b": "Martian days",
-    r"\bMars day\b": "Martian day",
-}
+REWRITES = {}  # optional {regex: replacement} for phrases the voice reads badly
 
 
 def rewrite(text):
