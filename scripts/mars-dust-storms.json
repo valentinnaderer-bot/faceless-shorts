@@ -1,0 +1,43 @@
+{
+  "format": "short",
+  "title": "Mars Has Dust Storms Bigger Than Continents",
+  "description": "Martian dust storms can grow to cover the entire planet and last for weeks or months. Because the air is so thin, the wind feels gentle, yet the dust can block sunlight and end missions. Sources: NASA Mars Exploration Program, NASA Opportunity mission. Imagery: NASA.",
+  "tags": [
+    "mars",
+    "space",
+    "nasa",
+    "science",
+    "facts"
+  ],
+  "scenes": [
+    {
+      "text": "A single storm on Mars can swallow the entire planet.",
+      "query": "Mars global dust storm",
+      "query2": "Mars dust storm Hubble",
+      "nasa_id": "PIA10789"
+    },
+    {
+      "text": "Every few Mars years, dust storms grow until they cover the whole globe, and they can last for months.",
+      "query": "Mars dust storm 2018 MRO",
+      "query2": "Mars atmosphere dust haze",
+      "nasa_id": "PIA22487"
+    },
+    {
+      "text": "In twenty eighteen, one of them blocked so much sunlight that the Opportunity rover lost power and fell silent.",
+      "query": "Opportunity rover Mars selfie",
+      "query2": "Opportunity rover Perseverance Valley"
+    },
+    {
+      "text": "Yet the wind there is gentle, because the air is about one percent as thick as on Earth.",
+      "query": "Mars Curiosity panorama",
+      "query2": "Mars dust devil",
+      "nasa_id": "PIA15545"
+    },
+    {
+      "text": "Follow for a new space fact every day.",
+      "query": "Mars surface orbit",
+      "query2": "Mars Valles Marineris",
+      "nasa_id": "PIA15116"
+    }
+  ]
+}

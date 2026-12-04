@@ -104,6 +104,11 @@ BAD = re.compile(r"briefing|press|conference|interview|panel|speaks|speech|remar
                  r"administrator|director|astronaut .*(talk|answers)|reporter|news|promo|trailer|credits", re.I)
 
 
+IMG_BAD = re.compile(r"\b(map|maps|diagram|chart|graph|plot|annotated|labeled|labelled|infographic|topograph\w*|elevation|mola|"
+                     r"data|trajectory|route|path|traverse|logo|poster|slide|presentation|figure|schematic|"
+                     r"mosaic|panel|portrait|crew|team|group|poster|signature|patch|emblem|illustration|artist)\b", re.I)
+
+
 def _nasa_assets(query, media_type):
     """Search the NASA Image and Video Library (no key needed). Yields collection URLs."""
     r = _get("https://images-api.nasa.gov/search", params={"q": query, "media_type": media_type})
@@ -112,7 +117,10 @@ def _nasa_assets(query, media_type):
     for it in items:
         nid = it["data"][0]["nasa_id"]
         meta = it["data"][0]
-        if ("n", nid) in USED or BAD.search(meta.get("title", "") + " " + " ".join(meta.get("keywords", []) or [])):
+        text = meta.get("title", "") + " " + " ".join(meta.get("keywords", []) or [])
+        if ("n", nid) in USED or BAD.search(text):
+            continue
+        if media_type == "image" and IMG_BAD.search(meta.get("title", "") + " " + (meta.get("description", "") or "")[:300]):
             continue
         yield nid, it["href"]
 
@@ -145,19 +153,118 @@ def nasa_video(query, out, min_dur):
     return False
 
 
-def nasa_image(query, out):
+def _score_image(path):
+    """Higher = better background. Rejects black bars/maps, too-dark, low-res, flat images."""
+    from PIL import Image, ImageFilter, ImageStat
     try:
-        for nid, href in _nasa_assets(query, "image"):
-            urls = _get(href.replace(" ", "%20")).json()
-            u = _pick(urls, ["~large.jpg", "~medium.jpg", "~orig.jpg"])
+        im = Image.open(path)
+        im.load()
+    except Exception:
+        return -999
+    w, h = im.size
+    if min(w, h) < 600:
+        return -999
+    scale = max(W / w, H / h)  # how much we must enlarge to fill the frame
+    score = 40 - 45 * max(0, scale - 1.0)  # penalise upscaling blur
+    g = im.convert("L")
+    th = g.resize((256, max(1, int(256 * h / w))))
+    tw, thh = th.size
+    m = ImageStat.Stat(th).mean[0]
+    if m < 22:
+        score -= 35
+    elif m > 238:
+        score -= 25
+    # flat black bands anywhere (map projections, mosaic gaps): run of >=6% of rows/cols that are pure black
+    import numpy as np
+    a = np.asarray(th, dtype=float)
+    for axis in (1, 0):
+        flat = (a.mean(axis=axis) < 4) & (a.std(axis=axis) < 3)
+        run = best_run = 0
+        for v in flat:
+            run = run + 1 if v else 0
+            best_run = max(best_run, run)
+        if best_run >= 0.06 * len(flat):
+            score -= 80
+            break
+    # black bars / empty borders (map projections, mosaics)
+    strip = max(2, int(0.04 * min(tw, thh)))
+    for box in [(0, 0, tw, strip), (0, thh - strip, tw, thh), (0, 0, strip, thh), (tw - strip, 0, tw, thh)]:
+        st = ImageStat.Stat(th.crop(box))
+        if st.mean[0] < 6 and st.stddev[0] < 4:
+            score -= 80
+    # black wedges anywhere (mosaic gaps): large share of pure-black pixels outside a star field
+    hist = th.histogram()
+    if sum(hist[:4]) / (tw * thh) > 0.45 and m > 12:
+        score -= 20
+    edge = ImageStat.Stat(th.filter(ImageFilter.FIND_EDGES)).mean[0]
+    score += min(edge, 25)
+    r, gg, b = [ImageStat.Stat(c).stddev[0] for c in im.convert("RGB").resize((128, 128)).split()]
+    score += min((abs(r - gg) + abs(gg - b) + abs(r - b)) + (r + gg + b) / 6, 40) * 0.5
+    # aspect: prefer portrait-friendly crops
+    aspect = w / h
+    score += 8 if aspect <= 0.9 else (3 if aspect <= 1.4 else -6)
+    return score
+
+
+def nasa_by_id(nid, out):
+    """Download a specific NASA image by id (chosen after looking at a contact sheet)."""
+    try:
+        urls = _get(f"https://images-api.nasa.gov/asset/{nid.replace(' ', '%20')}").json()["collection"]["items"]
+        urls = [i["href"] for i in urls]
+        for pref in ("~orig.jpg", "~large.jpg", "~medium.jpg"):
+            u = _pick(urls, [pref])
             if not u:
                 continue
-            data = _get(u).content
-            if len(data) < 30_000:
+            head = _get(u, stream=True)
+            size = int(head.headers.get("content-length", 0))
+            head.close()
+            if 80_000 < size < 25_000_000:
+                out.write_bytes(_get(u).content)
+                USED.add(("n", nid))
+                print(f"  nasa image {nid}: pinned")
+                return True
+    except Exception as e:
+        print("nasa_by_id failed:", e)
+    return False
+
+
+def nasa_image(query, out, tries=8):
+    """Download several candidate NASA photos, score them, keep the best one."""
+    best, best_score = None, -999
+    try:
+        n = 0
+        for nid, href in _nasa_assets(query, "image"):
+            if n >= tries:
+                break
+            urls = _get(href.replace(" ", "%20")).json()
+            cands = [_pick(urls, [pref]) for pref in ("~orig.jpg", "~large.jpg", "~medium.jpg")]
+            cands = [c for c in cands if c]
+            if not cands:
                 continue
-            out.write_bytes(data)
-            USED.add(("n", nid))
+            u = None
+            for c in cands:
+                head = _get(c, stream=True)
+                size = int(head.headers.get("content-length", 0))
+                head.close()
+                if 80_000 < size < 25_000_000:
+                    u = c
+                    break
+            if not u:
+                continue
+            tmp = out.with_suffix(".cand.jpg")
+            tmp.write_bytes(_get(u).content)
+            n += 1
+            sc = _score_image(tmp)
+            if sc > best_score:
+                best_score, best = sc, (nid, tmp.read_bytes())
+            if sc >= 62:
+                break
+        if best and best_score > 0:
+            out.write_bytes(best[1])
+            USED.add(("n", best[0]))
+            print(f"  nasa image '{query}': score {best_score:.0f}")
             return True
+        print(f"  nasa image '{query}': no good candidate (best {best_score:.0f})")
     except Exception as e:
         print("nasa image failed:", e)
     return False
@@ -272,7 +379,7 @@ def main(script_path):
                  "-af", "apad", "-t", f"{dur:.2f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
                  "-c:a", "aac", "-ar", "44100", str(clip)])
         else:
-            if pexels_image(q1, img) or nasa_image(q1, img) or (q2 and nasa_image(q2, img)):
+            if (sc.get("nasa_id") and nasa_by_id(sc["nasa_id"], img)) or pexels_image(q1, img) or nasa_image(q1, img) or (q2 and nasa_image(q2, img)):
                 sources["photo"] += 1
             else:
                 sources["generated"] += 1
