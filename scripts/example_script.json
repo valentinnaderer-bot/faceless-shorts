@@ -1,0 +1,38 @@
+{
+  "format": "short",
+  "title": "Why Space Is Completely Silent",
+  "description": "Sound needs a medium such as air to travel through. Space is almost a vacuum, so ordinary sound waves cannot travel through it. Source: NASA. Imagery: NASA.",
+  "tags": [
+    "space",
+    "sound",
+    "science",
+    "facts"
+  ],
+  "scenes": [
+    {
+      "text": "In space, nobody can hear you scream.",
+      "query": "astronaut spacewalk earth",
+      "query2": "astronaut space station"
+    },
+    {
+      "text": "Sound is a vibration that has to travel through something, like air or water.",
+      "query": "sound wave ripple",
+      "query2": "wave"
+    },
+    {
+      "text": "But space is almost a perfect vacuum, so there is nothing to carry the vibration.",
+      "query": "deep space nebula",
+      "query2": "hubble nebula"
+    },
+    {
+      "text": "Astronauts on a spacewalk can only talk by radio, because radio waves, unlike sound, can cross empty space.",
+      "query": "spacewalk International Space Station",
+      "query2": "astronaut tether earth"
+    },
+    {
+      "text": "Follow for a new space fact every day.",
+      "query": "milky way stars",
+      "query2": "night sky stars"
+    }
+  ]
+}
