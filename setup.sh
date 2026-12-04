@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Rebuild the pipeline environment in a fresh container. Run from the project dir.
 set -e
-pip install -q kokoro-onnx soundfile pillow requests piper-tts
+pip install -q kokoro-onnx soundfile pillow requests piper-tts faster-whisper
 mkdir -p voices out scripts work
 # Natural narration voice (Kokoro, am_michael)
 K=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0
